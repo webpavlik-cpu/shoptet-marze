@@ -1,0 +1,1 @@
+# Shoptet-web.pavlik
