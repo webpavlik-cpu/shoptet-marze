@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Shoptet administrace – marže podle země
 // @namespace    local.shoptet.margin
-// @version      1.5.0
-// @description  Počítá marže podle režimu DPH v tabulce a hromadně nastavuje běžné i akční ceny.
+// @version      1.6.0
+// @description  Počítá marže, kontroluje 30denní odstup akcí a hromadně nastavuje běžné i akční ceny.
 // @author       webpavlik-cpu
 // @license      MIT
 // @homepageURL  https://github.com/webpavlik-cpu/shoptet-marze
@@ -39,6 +39,9 @@
     outlierMultiplier: 3,      // citlivost statistické odchylky (vyšší = méně upozornění)
     minDeviationPoints: 10,    // ignorovat malé rozdíly od typické marže
   };
+
+  // Počet dní, které mají uplynout od data „Akce do“, aby se zobrazil zelený stav OK.
+  const ACTION_COOLDOWN_DAYS = 30;
 
   const domainRule = DOMAIN_RULES.find((rule) => location.hostname.toLowerCase().endsWith(rule.suffix)) || {
     label: location.hostname,
@@ -213,6 +216,91 @@
     ].join('\n');
   }
 
+  function parseAdminDate(rawValue) {
+    const value = String(rawValue || '').trim();
+    if (!value) return null;
+
+    let match = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (match) return validLocalDate(Number(match[1]), Number(match[2]), Number(match[3]));
+
+    match = value.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/);
+    if (match) return validLocalDate(Number(match[3]), Number(match[2]), Number(match[1]));
+
+    return null;
+  }
+
+  function validLocalDate(year, month, day) {
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+      ? date
+      : null;
+  }
+
+  function calendarDayNumber(date) {
+    return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+  }
+
+  function formatShortDate(date) {
+    return new Intl.DateTimeFormat('cs-CZ').format(date);
+  }
+
+  function getActionUntilData(row, productId) {
+    const inputs = [...row.querySelectorAll(`input[name="actionUntil.${CSS.escape(productId)}"]`)];
+    const rawValue = inputs.map((input) => input.value?.trim()).find(Boolean) || '';
+    return {
+      cell: inputs.map((input) => input.closest('td')).find(Boolean) || null,
+      rawValue,
+      date: parseAdminDate(rawValue),
+    };
+  }
+
+  function updateActionPeriodStatus(row, productId) {
+    const actionUntil = getActionUntilData(row, productId);
+    if (!actionUntil.cell) return;
+
+    let result = actionUntil.cell.querySelector('.tm-action-period-status');
+    if (!result) {
+      result = document.createElement('div');
+      result.className = 'tm-action-period-status tm-action-period-neutral';
+      actionUntil.cell.append(result);
+    }
+
+    if (!actionUntil.rawValue) {
+      result.textContent = '⚪ 30 dní: —';
+      result.className = 'tm-action-period-status tm-action-period-neutral';
+      result.title = 'Datum „Akce do“ není vyplněné.';
+      return;
+    }
+
+    if (!actionUntil.date) {
+      result.textContent = '⚠️ Datum nelze přečíst';
+      result.className = 'tm-action-period-status tm-action-period-warning';
+      result.title = `Skript nerozpoznal datum „Akce do“: ${actionUntil.rawValue}`;
+      return;
+    }
+
+    const today = new Date();
+    const daysSinceEnd = calendarDayNumber(today) - calendarDayNumber(actionUntil.date);
+    if (daysSinceEnd <= 0) {
+      result.textContent = `🏷️ Akce běží · do ${formatShortDate(actionUntil.date)}`;
+      result.className = 'tm-action-period-status tm-action-period-running';
+      result.title = daysSinceEnd === 0
+        ? 'Akce podle kalendáře končí dnes.'
+        : `Akce podle kalendáře končí za ${Math.abs(daysSinceEnd)} dní.`;
+      return;
+    }
+
+    if (daysSinceEnd >= ACTION_COOLDOWN_DAYS) {
+      result.textContent = '✅ 30 dní: OK';
+      result.className = 'tm-action-period-status tm-action-period-ok';
+      result.title = `Akce skončila ${formatShortDate(actionUntil.date)}. Od konce uplynulo ${daysSinceEnd} dní.`;
+    } else {
+      result.textContent = `❌ 30 dní: NE (${daysSinceEnd}/${ACTION_COOLDOWN_DAYS})`;
+      result.className = 'tm-action-period-status tm-action-period-no';
+      result.title = `Akce skončila ${formatShortDate(actionUntil.date)}. Od konce uplynulo jen ${daysSinceEnd} z ${ACTION_COOLDOWN_DAYS} dní.`;
+    }
+  }
+
   function updateRow(row) {
     const purchaseInput = row.querySelector('input[name^="purchasePrice."]');
     if (!purchaseInput) return;
@@ -228,6 +316,7 @@
     const discountInput = getDiscountInput(row, actionInput);
     const actionResult = getResult(actionInput, 'action');
     const regularCalculation = calculateMargin(regularGross, purchaseGross, taxSettings);
+    updateActionPeriodStatus(row, productId);
 
     // Při ruční změně akční ceny dopočítá procento zpět do nové kolonky.
     if (discountInput && document.activeElement !== discountInput) {
@@ -749,6 +838,17 @@
     .tm-margin-bad { color: #c62828; }
     .tm-margin-neutral { color: #64748b; }
     .tm-margin-action { color: #dc2626 !important; }
+    .tm-action-period-status {
+      margin-top: 5px;
+      white-space: nowrap;
+      font: 800 11px/1.25 sans-serif;
+      cursor: help;
+    }
+    .tm-action-period-neutral { color: #64748b; }
+    .tm-action-period-warning { color: #b45309; }
+    .tm-action-period-running { color: #2563eb; }
+    .tm-action-period-ok { color: #08783e; }
+    .tm-action-period-no { color: #c62828; }
     body:not(.tm-margins-hidden) input[name^="actionPrice."] {
       color: #dc2626 !important;
       font-weight: 700 !important;
@@ -848,7 +948,8 @@
     .tm-check-category-action .tm-check-item { border-color: #fca5a5; background: #fff; color: #7f1d1d; }
     .tm-check-category-action .tm-check-item:hover { background: #fee2e2; }
     body.tm-margins-hidden .tm-margin-result,
-    body.tm-margins-hidden .tm-discount-control { display: none !important; }
+    body.tm-margins-hidden .tm-discount-control,
+    body.tm-margins-hidden .tm-action-period-status { display: none !important; }
     body.tm-margins-hidden tr.tm-margin-check-anomaly { outline: none; }
     body.tm-margins-hidden #tm-margin-panel > :not(.tm-visibility-button) { display: none !important; }
     body.tm-margins-hidden #tm-margin-panel { padding: 6px; }
@@ -867,6 +968,18 @@
       updateRow(event.target.closest('tr'));
     }
   }, true);
+
+  function scheduleActionDateUpdate(event) {
+    const row = event.target.closest('tr');
+    if (!row) return;
+    const isActionUntil = event.target.matches('input[name^="actionUntil."]')
+      || event.target.closest('[aria-label="Akce do"]');
+    if (!isActionUntil) return;
+    requestAnimationFrame(() => updateRow(row));
+  }
+
+  document.addEventListener('input', scheduleActionDateUpdate);
+  document.addEventListener('change', scheduleActionDateUpdate);
 
   // Tabulku vykresluje React a může ji kdykoli nahradit (stránkování, filtr apod.).
   let scheduled = false;

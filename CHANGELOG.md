@@ -2,6 +2,21 @@
 
 Význam verzí odpovídá principům [Semantic Versioning](https://semver.org/): opravy zvyšují poslední číslo, nové zpětně kompatibilní funkce prostřední číslo a zásadní nekompatibilní změny první číslo.
 
+## [1.6.0] – 2026-08-01
+
+### Přidáno
+
+- stav `🏷️ Akce běží` pro dnešní a budoucí datum „Akce do“,
+- červená kontrola `❌ 30 dní: NE` včetně počtu uplynulých dní,
+- zelená kontrola `✅ 30 dní: OK` po dosažení nastaveného odstupu,
+- neutrální stav při prázdném nebo nerozpoznaném datu,
+- konfigurovatelná hodnota `ACTION_COOLDOWN_DAYS`,
+- automatická aktualizace stavu po změně kalendáře.
+
+### Upřesnění
+
+- kontrola vyhodnocuje pouze počet dní od hodnoty „Akce do“; nejde o kontrolu historie cen ani právní posouzení slevy.
+
 ## [1.5.0] – 2026-08-01
 
 ### Přidáno

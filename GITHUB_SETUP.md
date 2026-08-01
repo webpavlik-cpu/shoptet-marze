@@ -68,6 +68,7 @@ shoptet-marze/
 ├── LICENSE
 ├── README.md
 ├── RELEASE_NOTES_1.5.0.md
+├── RELEASE_NOTES_1.6.0.md
 ├── SECURITY.md
 └── shoptet-marze.user.js
 ```
@@ -91,7 +92,7 @@ https://raw.githubusercontent.com/webpavlik-cpu/shoptet-marze/main/shoptet-marze
 ```
 
 1. Otevřete ji v prohlížeči s aktivním Tampermonkey.
-2. Ověřte, že Tampermonkey nabídne instalaci verze 1.5.0.
+2. Ověřte, že Tampermonkey nabídne instalaci verze 1.6.0.
 3. Nainstalujte ji na testovacím profilu.
 4. Ověřte načtení na `/admin/ceny` a jeden výpočet před zveřejněním odkazu ostatním.
 
@@ -108,9 +109,9 @@ Odkaz je již přidaný na začátku `README.md`:
 ## 7. První GitHub Release
 
 1. Otevřete **Releases → Draft a new release**.
-2. Vytvořte tag `v1.5.0` z větve `main`.
-3. Název vydání nastavte na `Shoptet marže 1.5.0`.
-4. Vložte obsah souboru `RELEASE_NOTES_1.5.0.md`.
+2. Vytvořte tag `v1.6.0` z větve `main`.
+3. Název vydání nastavte na `Shoptet marže 1.6.0`.
+4. Vložte obsah souboru `RELEASE_NOTES_1.6.0.md`.
 5. Instalační URL ponechte stabilní na větvi `main`.
 6. Vydání publikujte.
 

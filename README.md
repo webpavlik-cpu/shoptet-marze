@@ -2,7 +2,7 @@
 
 Tampermonkey userscript pro stránku **Shoptet administrace → Produkty → Ceny** (`/admin/ceny`). Doplňuje výpočet marže, čistého zisku, přirážky a slevy. Umí také hromadně dopočítat běžnou cenu podle cílové marže nebo akční cenu podle zadané slevy.
 
-Aktuální verze: **1.5.0**  
+Aktuální verze: **1.6.0**  
 Instalační soubor: [`shoptet-marze.user.js`](shoptet-marze.user.js)
 
 ## Rychlá instalace
@@ -23,6 +23,7 @@ Nemáte ještě Tampermonkey? [Nainstalujte rozšíření z oficiální stránky
 - hromadně nastavuje slevu a akční cenu,
 - používá standardní výběrové checkboxy Shoptetu,
 - kontroluje chybějící, krajní a statisticky neobvyklé marže,
+- u data „Akce do“ ukazuje, zda akce běží a zda od jejího konce uplynulo 30 dní,
 - automaticky rozpoznává, zda jsou prodejní a nákupní ceny s DPH nebo bez DPH,
 - samostatně čte sazbu DPH pro prodejní a nákupní cenu,
 - umožňuje skrýt všechny prvky přidané skriptem.
@@ -102,6 +103,18 @@ Kontrola hledá:
 - marži pod nastaveným minimem,
 - marži nad nastaveným maximem,
 - výraznou odchylku od typické marže ostatních produktů.
+
+### Kontrola 30 dní od skončení akce
+
+Skript čte datum ve sloupci **Akce do** a přímo pod kalendářem zobrazuje:
+
+- `🏷️ Akce běží` – datum „Akce do“ je dnes nebo v budoucnu,
+- `❌ 30 dní: NE (X/30)` – od skončení akce uplynulo méně než 30 dní,
+- `✅ 30 dní: OK` – od skončení akce uplynulo alespoň 30 dní,
+- `⚪ 30 dní: —` – datum „Akce do“ není vyplněné,
+- `⚠️ Datum nelze přečíst` – hodnota není v podporovaném formátu.
+
+Po najetí myší se zobrazí datum konce a přesný počet uplynulých dní. Kontrola je provozní pomůcka založená pouze na kalendáři „Akce do“. Nekontroluje historii cen ani sama neurčuje právní správnost prezentované slevy.
 
 ## Jak se počítají ceny a marže
 
@@ -266,6 +279,16 @@ let targetDiscount = parsePrice(localStorage.getItem(TARGET_DISCOUNT_KEY)) ?? 20
 
 Čísla za `??` jsou první výchozí hodnoty. Po použití si skript poslední zadanou hodnotu pamatuje samostatně pro každou doménu v `localStorage` prohlížeče.
 
+### Délka kontrolního odstupu po akci
+
+Výchozí hranice je na začátku skriptu:
+
+```javascript
+const ACTION_COOLDOWN_DAYS = 30;
+```
+
+Změnou čísla lze nastavit jiný počet kalendářních dní. Stav `OK` se zobrazí v okamžiku, kdy od data „Akce do“ uplyne alespoň tento počet dní.
+
 ### Stránky, na kterých skript běží – `@match`
 
 ```javascript
@@ -421,7 +444,7 @@ Doporučené upozornění pro uživatele:
 
 ## Soukromí a bezpečnost
 
-Verze 1.5.0:
+Verze 1.6.0:
 
 - nepoužívá externí knihovny,
 - neprovádí síťové požadavky,
