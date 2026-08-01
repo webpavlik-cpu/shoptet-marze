@@ -1,0 +1,44 @@
+# Historie změn
+
+Význam verzí odpovídá principům [Semantic Versioning](https://semver.org/): opravy zvyšují poslední číslo, nové zpětně kompatibilní funkce prostřední číslo a zásadní nekompatibilní změny první číslo.
+
+## [1.5.0] – 2026-08-01
+
+### Přidáno
+
+- hromadné nastavení slevy pro produkty vybrané checkboxy Shoptetu,
+- hromadné nastavení slevy pro všechny produkty na aktuální stránce,
+- automatická a nezávislá detekce režimu DPH pro prodejní a nákupní cenu,
+- čtení sazby DPH přímo ze sloupců tabulky,
+- viditelná informace, že DPH cen je detekováno automaticky,
+- podrobnosti o rozpoznaném režimu DPH v tooltipu marže,
+- použití nastavení země jako zálohy při chybějícím údaji ve sloupci DPH.
+
+### Změněno
+
+- výpočet cílové běžné ceny nyní správně pracuje se všemi kombinacemi cen s DPH a bez DPH,
+- popis a komentáře odpovídají automatické detekci DPH.
+
+## [1.4.1] – 2026-08-01
+
+### Změněno
+
+- výběr produktů používá přímo standardní checkboxy Shoptetu,
+- odstraněna vlastní výběrová políčka skriptu.
+
+## [1.4.0] – 2026-08-01
+
+### Přidáno
+
+- zadání cílové marže,
+- hromadný výpočet běžné ceny pro vybrané nebo všechny produkty,
+- potvrzení před hromadnou změnou,
+- uložení poslední cílové marže v prohlížeči.
+
+## [1.3.1]
+
+- výpočet marže, čistého zisku a přirážky,
+- výpočet akční ceny ze slevy,
+- kontrola neobvyklých marží,
+- přepínání země a sazby DPH,
+- možnost skrýt prvky přidané skriptem.
