@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shoptet administrace – marže podle země
 // @namespace    local.shoptet.margin
-// @version      1.6.0
+// @version      1.6.4
 // @description  Počítá marže, kontroluje 30denní odstup akcí a hromadně nastavuje běžné i akční ceny.
 // @author       webpavlik-cpu
 // @license      MIT
@@ -139,6 +139,12 @@
       });
     }
     return control?.querySelector('.tm-discount-input') || null;
+  }
+
+  // Zákaznická část Shoptetu zobrazuje slevu jako matematicky zaokrouhlené
+  // celé procento. Například 14,996 % se zobrazí jako 15 %.
+  function displayedDiscountPercent(discount) {
+    return Math.round(discount);
   }
 
   function isShoptetRowSelected(row) {
@@ -321,7 +327,7 @@
     // Při ruční změně akční ceny dopočítá procento zpět do nové kolonky.
     if (discountInput && document.activeElement !== discountInput) {
       discountInput.value = actionGross != null && actionGross > 0 && regularGross != null && regularGross > 0
-        ? (((regularGross - actionGross) / regularGross) * 100).toFixed(1)
+        ? String(displayedDiscountPercent(((regularGross - actionGross) / regularGross) * 100))
         : '';
       discountInput.classList.remove('tm-discount-invalid');
     }
@@ -345,10 +351,13 @@
 
       if (actionCalculation && canCalculateDiscount) {
         const discount = ((regularGross - actionGross) / regularGross) * 100;
-        actionResult.textContent = `Sleva ${discount.toFixed(1)} % · marže ${actionCalculation.margin.toFixed(1)} %`;
+        const displayedDiscount = displayedDiscountPercent(discount);
+        actionResult.textContent = `Sleva ${displayedDiscount} % · marže ${actionCalculation.margin.toFixed(1)} %`;
         actionResult.className = `tm-margin-result tm-margin-action ${actionCalculation.profitNet < 0 ? 'tm-margin-bad' : 'tm-margin-good'}`;
         actionResult.title = [
-          `Sleva proti běžné ceně: ${discount.toFixed(2)} %`,
+          `Zaokrouhlená sleva: ${displayedDiscount} %`,
+          `Hodnota v poli 🔥: ${displayedDiscount} %`,
+          `Přesně vypočtená sleva: ${discount.toFixed(2)} %`,
           marginTooltip(actionCalculation, taxSettings, 'akční ceny'),
         ].join('\n');
       } else if (hasActionPrice) {

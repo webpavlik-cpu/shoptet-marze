@@ -2,7 +2,7 @@
 
 Tampermonkey userscript pro stránku **Shoptet administrace → Produkty → Ceny** (`/admin/ceny`). Doplňuje výpočet marže, čistého zisku, přirážky a slevy. Umí také hromadně dopočítat běžnou cenu podle cílové marže nebo akční cenu podle zadané slevy.
 
-Aktuální verze: **1.6.0**  
+Aktuální verze: **1.6.4**  
 Instalační soubor: [`shoptet-marze.user.js`](shoptet-marze.user.js)
 
 ## Rychlá instalace
@@ -70,6 +70,10 @@ Po najetí myší se zobrazí podrobnosti:
 3. Pod akční cenou zobrazí skutečnou slevu a výslednou marži.
 
 Při ručním přepsání akční ceny skript dopočítá procento slevy zpět do pole `🔥 %`.
+
+Sleva se stejně jako v zákaznické části Shoptetu zobrazuje jako matematicky zaokrouhlené celé procento. Přesná hodnota `14,996 %` se tedy zobrazí jako `15 %`. Přesný výpočet zůstává dostupný po najetí myší na výsledek.
+
+Akční cena se standardně zaokrouhluje na dvě desetinná místa. Například 15 % z ceny 136,90 je matematicky 116,365 a do pole se zapíše 116,37. Skutečná sleva 14,996 % se zákazníkům zobrazí jako 15 %.
 
 ### Hromadné nastavení běžné ceny podle marže
 

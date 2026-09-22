@@ -2,6 +2,36 @@
 
 Význam verzí odpovídá principům [Semantic Versioning](https://semver.org/): opravy zvyšují poslední číslo, nové zpětně kompatibilní funkce prostřední číslo a zásadní nekompatibilní změny první číslo.
 
+## [1.6.4] – 2026-09-21
+
+### Opraveno
+
+- sleva se nyní zobrazuje stejným matematickým zaokrouhlením jako zákaznická část Shoptetu,
+- hodnota `14,996 %` se zobrazí jako `15 %`, nikoli `14 %`,
+- výpočet akční ceny znovu používá standardní zaokrouhlení na dvě desetinná místa (`116,365 → 116,37`).
+
+## [1.6.3] – 2026-09-21
+
+### Opraveno
+
+- akční cena vypočtená ze slevy se zaokrouhluje dolů na dvě desetinná místa,
+- zadaná sleva proto po cenovém zaokrouhlení neklesne těsně pod požadované procento,
+- například 15 % z ceny 136,90 vytvoří akční cenu 116,36 místo 116,37, takže Shoptet zobrazí 15 %.
+
+## [1.6.2] – 2026-09-21
+
+### Opraveno
+
+- editovatelné pole `🔥 %` už nesnižuje zadaných 15 % na 14 % po uložení nebo překreslení tabulky,
+- pole používá běžné zaokrouhlení (`14,98 % → 15 %`), zatímco informační text nadále ukazuje celé procento podle Shoptetu (`14 %`).
+
+## [1.6.1] – 2026-09-21
+
+### Opraveno
+
+- zobrazení vypočtené slevy nyní odpovídá Shoptetu a používá celé procento směrem dolů,
+- přesná sleva zůstává dostupná v tooltipu; například `14,98 %` se zobrazí jako `14 %`.
+
 ## [1.6.0] – 2026-08-01
 
 ### Přidáno
