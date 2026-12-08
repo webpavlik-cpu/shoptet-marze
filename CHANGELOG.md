@@ -2,6 +2,20 @@
 
 Význam verzí odpovídá principům [Semantic Versioning](https://semver.org/): opravy zvyšují poslední číslo, nové zpětně kompatibilní funkce prostřední číslo a zásadní nekompatibilní změny první číslo.
 
+## [1.8.0] – 2026-12-08
+
+- Přehled slevy, marže po slevě a zisku bez DPH v záložce Ceník na detailu produktu.
+
+## [1.7.0] – 2026-11-02
+
+### Přidáno
+
+- u CZK se sleva standardně zadává v celých procentech,
+- akční cena v CZK se přednostně nastavuje jako celé číslo bez haléřů,
+- skript vybírá nejbližší celou cenu, která zachová požadované procento zobrazené zákazníkům,
+- při nemožnosti dosáhnout procenta celou částkou u velmi nízké ceny se automaticky použijí haléře,
+- nastavení měny, desetinných míst a kroku slevy je dostupné v `COUNTRIES`.
+
 ## [1.6.4] – 2026-09-21
 
 ### Opraveno

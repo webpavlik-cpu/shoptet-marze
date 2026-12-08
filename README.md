@@ -2,7 +2,7 @@
 
 Tampermonkey userscript pro stránku **Shoptet administrace → Produkty → Ceny** (`/admin/ceny`). Doplňuje výpočet marže, čistého zisku, přirážky a slevy. Umí také hromadně dopočítat běžnou cenu podle cílové marže nebo akční cenu podle zadané slevy.
 
-Aktuální verze: **1.6.4**  
+Aktuální verze: **1.8.0**  
 Instalační soubor: [`shoptet-marze.user.js`](shoptet-marze.user.js)
 
 ## Rychlá instalace
@@ -45,6 +45,12 @@ Pokud je soubor zveřejněn na Greasy Fork nebo na přímé adrese končící `.
 
 ## Běžné použití
 
+### Sleva a marže v detailu produktu
+
+V detailu produktu (`/admin/produkty-detail/`) otevřete záložku **Ceník**. Pod akční cenou se zobrazí sleva proti poli **Cena** v procentech a penězích a vedle ní marže po slevě v procentech a zisk bez DPH. Přehled se přepočítá při změně cen nebo DPH. Úspora je ve stejném režimu DPH jako prodejní cena, zisk počítá prodejní i nákupní cenu bez DPH.
+
+Přehled vychází z aktuálních hodnot formuláře a zaškrtnutí akční ceny.
+
 Po načtení stránky `/admin/ceny` se v pravém dolním rohu objeví ovládací panel. Výpočty pod cenami se aktualizují při ručních změnách i po překreslení tabulky Shoptetem.
 
 ### Marže a zisk u jednoho produktu
@@ -73,7 +79,24 @@ Při ručním přepsání akční ceny skript dopočítá procento slevy zpět d
 
 Sleva se stejně jako v zákaznické části Shoptetu zobrazuje jako matematicky zaokrouhlené celé procento. Přesná hodnota `14,996 %` se tedy zobrazí jako `15 %`. Přesný výpočet zůstává dostupný po najetí myší na výsledek.
 
-Akční cena se standardně zaokrouhluje na dvě desetinná místa. Například 15 % z ceny 136,90 je matematicky 116,365 a do pole se zapíše 116,37. Skutečná sleva 14,996 % se zákazníkům zobrazí jako 15 %.
+U měn nastavených na dvě desetinná místa se akční cena standardně zaokrouhluje na haléře nebo centy. Například 15 % z ceny 136,90 je matematicky 116,365 a při dvou desetinných místech se zapíše 116,37. Skutečná sleva 14,996 % se zákazníkům zobrazí jako 15 %.
+
+### Celé akční ceny pro CZK
+
+U českého ceníku (`CZK`) skript standardně používá celá procenta a akční cenu bez haléřů. Z nejbližších celých částek vybere tu, která je nejblíže přesnému výpočtu a zároveň se zákazníkům zobrazí jako požadovaná sleva.
+
+Příklad:
+
+```text
+Běžná cena: 136,90 Kč
+Požadovaná sleva: 15 %
+Přesná akční cena: 116,365 Kč
+Nastavená akční cena: 116 Kč
+Skutečná sleva: přibližně 15,27 %
+Zobrazená sleva: 15 %
+```
+
+U velmi nízké ceny nemusí existovat žádná celá částka odpovídající požadovanému procentu. V takovém případě skript ponechá dvě desetinná místa, protože správné zobrazení slevy má přednost před celočíselnou cenou. U PLN a EUR se nadále používají dvě desetinná místa.
 
 ### Hromadné nastavení běžné ceny podle marže
 
@@ -180,10 +203,10 @@ Všechna hlavní nastavení jsou na začátku souboru.
 
 ```javascript
 const COUNTRIES = {
-  CZ: { label: 'Česko',    vat: 21, locale: 'cs-CZ' },
-  PL: { label: 'Polsko',   vat: 23, locale: 'pl-PL' },
-  DE: { label: 'Německo',  vat: 19, locale: 'de-DE' },
-  AT: { label: 'Rakousko', vat: 20, locale: 'de-AT' },
+  CZ: { label: 'Česko',    vat: 21, locale: 'cs-CZ', currency: 'CZK', actionPriceDecimals: 0, discountStep: 1 },
+  PL: { label: 'Polsko',   vat: 23, locale: 'pl-PL', currency: 'PLN', actionPriceDecimals: 2, discountStep: 0.1 },
+  DE: { label: 'Německo',  vat: 19, locale: 'de-DE', currency: 'EUR', actionPriceDecimals: 2, discountStep: 0.1 },
+  AT: { label: 'Rakousko', vat: 20, locale: 'de-AT', currency: 'EUR', actionPriceDecimals: 2, discountStep: 0.1 },
 };
 ```
 
@@ -191,13 +214,16 @@ const COUNTRIES = {
 - `label` je název zobrazovaný v panelu,
 - `vat` je záložní sazba DPH v procentech,
 - `locale` určuje místní formát zobrazení čísel.
+- `currency` určuje měnu cen,
+- `actionPriceDecimals` nastavuje preferovaný počet desetinných míst akční ceny,
+- `discountStep` nastavuje krok zadávané slevy; hodnota `1` znamená celá procenta.
 
 Tyto sazby se použijí jen tehdy, když skript nedokáže sazbu a režim zjistit přímo ze sloupce DPH. Před zveřejněním a po legislativních změnách sazby ověřte podle aktuálních pravidel dané země.
 
 Přidání další země:
 
 ```javascript
-SK: { label: 'Slovensko', vat: 23, locale: 'sk-SK' },
+SK: { label: 'Slovensko', vat: 23, locale: 'sk-SK', currency: 'EUR', actionPriceDecimals: 2, discountStep: 0.1 },
 ```
 
 Uvedená hodnota je pouze příklad struktury; skutečnou aktuální sazbu je nutné ověřit.
@@ -448,7 +474,7 @@ Doporučené upozornění pro uživatele:
 
 ## Soukromí a bezpečnost
 
-Verze 1.6.0:
+Verze 1.7.0:
 
 - nepoužívá externí knihovny,
 - neprovádí síťové požadavky,

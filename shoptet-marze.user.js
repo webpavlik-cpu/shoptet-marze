@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Shoptet administrace – marže podle země
 // @namespace    local.shoptet.margin
-// @version      1.6.4
+// @version      1.8.0
 // @description  Počítá marže, kontroluje 30denní odstup akcí a hromadně nastavuje běžné i akční ceny.
 // @author       webpavlik-cpu
 // @license      MIT
@@ -10,6 +10,7 @@
 // @updateURL    https://raw.githubusercontent.com/webpavlik-cpu/shoptet-marze/main/shoptet-marze.user.js
 // @downloadURL  https://raw.githubusercontent.com/webpavlik-cpu/shoptet-marze/main/shoptet-marze.user.js
 // @match        *://*/admin/ceny*
+// @match        *://*/admin/produkty-detail/*
 // @grant        none
 // ==/UserScript==
 
@@ -19,10 +20,10 @@
   // ZDE UPRAVUJTE ZEMĚ, ZÁLOŽNÍ SAZBY DPH A PŘIŘAZENÍ DOMÉN.
   // Režim „včetně/bez DPH“ i sazbu skript přednostně čte ze sloupců DPH v každém řádku.
   const COUNTRIES = {
-    CZ: { label: 'Česko',    vat: 21, locale: 'cs-CZ' },
-    PL: { label: 'Polsko',   vat: 23, locale: 'pl-PL' },
-    DE: { label: 'Německo',  vat: 19, locale: 'de-DE' },
-    AT: { label: 'Rakousko', vat: 20, locale: 'de-AT' },
+    CZ: { label: 'Česko',    vat: 21, locale: 'cs-CZ', currency: 'CZK', actionPriceDecimals: 0, discountStep: 1 },
+    PL: { label: 'Polsko',   vat: 23, locale: 'pl-PL', currency: 'PLN', actionPriceDecimals: 2, discountStep: 0.1 },
+    DE: { label: 'Německo',  vat: 19, locale: 'de-DE', currency: 'EUR', actionPriceDecimals: 2, discountStep: 0.1 },
+    AT: { label: 'Rakousko', vat: 20, locale: 'de-AT', currency: 'EUR', actionPriceDecimals: 2, discountStep: 0.1 },
   };
 
   const DOMAIN_RULES = [
@@ -100,12 +101,55 @@
     return result;
   }
 
-  function formatInputPrice(value) {
-    return (Math.round(value * 100) / 100)
-      .toFixed(2)
+  function formatInputPrice(value, decimals = 2) {
+    const factor = 10 ** decimals;
+    return (Math.round(value * factor) / factor)
+      .toFixed(decimals)
       .replace(/\.00$/, '')
       .replace(/(\.\d)0$/, '$1')
       .replace('.', ',');
+  }
+
+  function currentPriceSettings() {
+    return COUNTRIES[activeCountry];
+  }
+
+  function normalizeRequestedDiscount(discount) {
+    return currentPriceSettings().discountStep === 1 ? Math.round(discount) : discount;
+  }
+
+  function closestPriceWithDisplayedDiscount(regularPrice, exactPrice, targetDisplayedDiscount, decimals) {
+    const factor = 10 ** decimals;
+    const candidates = [...new Set([
+      Math.floor(exactPrice * factor + 1e-9) / factor,
+      Math.ceil(exactPrice * factor - 1e-9) / factor,
+    ])]
+      .filter((price) => price >= 0)
+      .filter((price) => displayedDiscountPercent(((regularPrice - price) / regularPrice) * 100) === targetDisplayedDiscount)
+      .sort((a, b) => Math.abs(a - exactPrice) - Math.abs(b - exactPrice));
+    return candidates[0] ?? null;
+  }
+
+  function calculateActionPriceForDiscount(regularPrice, requestedDiscount) {
+    const settings = currentPriceSettings();
+    const discount = normalizeRequestedDiscount(requestedDiscount);
+    const exactPrice = regularPrice * (1 - discount / 100);
+
+    if (settings.actionPriceDecimals !== 0) {
+      return { value: exactPrice, decimals: settings.actionPriceDecimals, discount, usedWholePrice: false, fallback: false };
+    }
+
+    const targetDisplayedDiscount = displayedDiscountPercent(discount);
+    const wholePrice = closestPriceWithDisplayedDiscount(regularPrice, exactPrice, targetDisplayedDiscount, 0);
+
+    if (wholePrice != null) {
+      return { value: wholePrice, decimals: 0, discount, usedWholePrice: true, fallback: false };
+    }
+
+    // U velmi nízkých cen nemusí existovat žádná celá částka, která zobrazí
+    // požadované procento. V takovém případě mají přednost správná procenta.
+    const decimalPrice = closestPriceWithDisplayedDiscount(regularPrice, exactPrice, targetDisplayedDiscount, 2);
+    return { value: decimalPrice ?? exactPrice, decimals: 2, discount, usedWholePrice: false, fallback: true };
   }
 
   function setShoptetInputValue(input, value) {
@@ -122,23 +166,36 @@
     if (!control) {
       control = document.createElement('label');
       control.className = 'tm-discount-control';
-      control.innerHTML = '<span>🔥</span><input class="tm-discount-input" type="number" min="0" max="100" step="1.0" inputmode="decimal"><span>%</span>';
+      control.innerHTML = '<span>🔥</span><input class="tm-discount-input" type="number" min="0" max="100" inputmode="decimal"><span>%</span>';
       cell?.prepend(control);
 
       const discountInput = control.querySelector('.tm-discount-input');
       discountInput.addEventListener('input', () => {
-        const discount = parsePrice(discountInput.value);
+        const requestedDiscount = parsePrice(discountInput.value);
         const regularInput = row.querySelector('input[name^="price."]');
         const regularPrice = parsePrice(regularInput?.value);
-        const valid = discount != null && discount >= 0 && discount <= 100 && regularPrice != null && regularPrice > 0;
+        const valid = requestedDiscount != null && requestedDiscount >= 0 && requestedDiscount <= 100 && regularPrice != null && regularPrice > 0;
         discountInput.classList.toggle('tm-discount-invalid', !valid && discountInput.value !== '');
         if (!valid) return;
 
-        const newActionPrice = regularPrice * (1 - discount / 100);
-        setShoptetInputValue(actionInput, formatInputPrice(newActionPrice));
+        const calculation = calculateActionPriceForDiscount(regularPrice, requestedDiscount);
+        control.title = calculation.fallback
+          ? `Pro ${currentPriceSettings().currency} nelze u této nízké ceny dosáhnout slevy ${calculation.discount} % celou částkou. Byly ponechány haléře.`
+          : calculation.usedWholePrice
+            ? `Akční cena je pro ${currentPriceSettings().currency} nastavena na celé číslo.`
+            : '';
+        setShoptetInputValue(actionInput, formatInputPrice(calculation.value, calculation.decimals));
+      });
+      discountInput.addEventListener('change', () => {
+        const discount = parsePrice(discountInput.value);
+        if (discount != null && currentPriceSettings().discountStep === 1) {
+          discountInput.value = String(Math.round(discount));
+        }
       });
     }
-    return control?.querySelector('.tm-discount-input') || null;
+    const discountInput = control?.querySelector('.tm-discount-input') || null;
+    if (discountInput) discountInput.step = String(currentPriceSettings().discountStep);
+    return discountInput;
   }
 
   // Zákaznická část Shoptetu zobrazuje slevu jako matematicky zaokrouhlené
@@ -443,7 +500,8 @@
     }
 
     discountTargetInput.classList.remove('tm-discount-invalid');
-    targetDiscount = requestedDiscount;
+    targetDiscount = normalizeRequestedDiscount(requestedDiscount);
+    discountTargetInput.value = String(targetDiscount);
     localStorage.setItem(TARGET_DISCOUNT_KEY, String(targetDiscount));
 
     const allRows = [...document.querySelectorAll('tr')].filter((row) => row.querySelector('input[name^="purchasePrice."]'));
@@ -456,7 +514,8 @@
     }
 
     const scopeLabel = scope === 'selected' ? `${rows.length} produktů vybraných v Shoptetu` : `všech ${rows.length} produktů na této stránce`;
-    if (!confirm(`Nastavit slevu ${targetDiscount.toFixed(1)} % pro ${scopeLabel}?\n\nAkční ceny se vyplní do formuláře, ale neuloží se automaticky.`)) return;
+    const discountLabel = currentPriceSettings().discountStep === 1 ? String(targetDiscount) : targetDiscount.toFixed(1);
+    if (!confirm(`Nastavit slevu ${discountLabel} % pro ${scopeLabel}?\n\nAkční ceny se vyplní do formuláře, ale neuloží se automaticky.`)) return;
 
     let changed = 0;
     let skipped = 0;
@@ -687,6 +746,17 @@
     select.addEventListener('change', () => {
       activeCountry = select.value;
       localStorage.setItem(STORAGE_KEY, activeCountry);
+      const discountTargetInput = document.querySelector('.tm-target-discount-input');
+      if (discountTargetInput) {
+        discountTargetInput.step = String(currentPriceSettings().discountStep);
+        discountTargetInput.max = currentPriceSettings().discountStep === 1 ? '99' : '99.9';
+        if (currentPriceSettings().discountStep === 1) {
+          targetDiscount = Math.round(parsePrice(discountTargetInput.value) ?? targetDiscount);
+          discountTargetInput.value = String(targetDiscount);
+        }
+      }
+      const taxInfo = document.querySelector('.tm-tax-info');
+      if (taxInfo) taxInfo.textContent = `DPH cen: automaticky · ${currentPriceSettings().currency}: ${currentPriceSettings().actionPriceDecimals === 0 ? 'celé ceny' : '2 desetinná místa'}`;
       updateAllRows();
     });
 
@@ -734,9 +804,10 @@
     discountTargetInput.type = 'number';
     discountTargetInput.className = 'tm-target-discount-input';
     discountTargetInput.min = '0';
-    discountTargetInput.max = '99.9';
-    discountTargetInput.step = '0.1';
+    discountTargetInput.max = currentPriceSettings().discountStep === 1 ? '99' : '99.9';
+    discountTargetInput.step = String(currentPriceSettings().discountStep);
     discountTargetInput.inputMode = 'decimal';
+    targetDiscount = normalizeRequestedDiscount(targetDiscount);
     discountTargetInput.value = String(targetDiscount);
     discountTargetInput.addEventListener('input', () => discountTargetInput.classList.remove('tm-discount-invalid'));
     discountTargetLabel.append(discountTargetInput, document.createTextNode(' %'));
@@ -758,8 +829,8 @@
 
     const taxInfo = document.createElement('span');
     taxInfo.className = 'tm-tax-info';
-    taxInfo.textContent = 'DPH cen: automaticky ze sloupců';
-    taxInfo.title = 'Skript samostatně čte režim a sazbu DPH pro prodejní i nákupní cenu v každém řádku.';
+    taxInfo.textContent = `DPH cen: automaticky · ${currentPriceSettings().currency}: ${currentPriceSettings().actionPriceDecimals === 0 ? 'celé ceny' : '2 desetinná místa'}`;
+    taxInfo.title = 'Skript samostatně čte režim a sazbu DPH. U CZK nastavuje akční ceny přednostně na celé koruny.';
 
     const visibilityButton = document.createElement('button');
     visibilityButton.type = 'button';
@@ -770,6 +841,83 @@
     panel.append(label, taxInfo, targetControl, discountTargetControl, checkButton, visibilityButton);
     document.body.append(panel);
     applyVisibility(marginsHidden);
+  }
+
+  function updateProductDetail() {
+    const panel = document.querySelector('#cenik');
+    const actionInput = panel?.querySelector('input[name="actionPrice"]');
+    const priceForm = actionInput?.closest('.v2form');
+    const regularInput = priceForm?.querySelector('input[name^="pricelistPrice["]');
+    if (!regularInput) return;
+
+    let summary = priceForm.querySelector('.tm-detail-discount-summary');
+    if (!summary) {
+      summary = document.createElement('div');
+      summary.className = 'tm-detail-discount-summary';
+      summary.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 20px;width:fit-content;max-width:100%;margin:12px 0;padding:10px 14px;border:1px solid #dce5ed;border-radius:8px;background:#f5f9fc;color:#24374a;font-weight:600';
+      priceForm.append(summary);
+    }
+
+    const readPrice = (input) => parsePrice(input?.value.trim());
+    const regular = readPrice(regularInput);
+    const action = readPrice(actionInput);
+    const purchase = readPrice(priceForm.querySelector('input[name="purchasePrice"]'));
+    const enabled = priceForm.querySelector('input[name="actionPriceHandler"]')?.checked;
+    let values;
+
+    if (!enabled) {
+      values = ['Akční cena je vypnutá'];
+    } else if (!(regular > 0) || !(action > 0)) {
+      values = ['Pro výpočet vyplňte běžnou a akční cenu'];
+    } else {
+      const { vat, locale } = COUNTRIES[activeCountry];
+      const saleVat = regularInput.name.replace(/^pricelistPrice/, 'pricelistVatRate');
+      const taxSettings = {
+        sale: parseTaxCell(priceForm.querySelector(`select[name="${saleVat}"]`)?.selectedOptions[0], vat),
+        purchase: parseTaxCell(priceForm.querySelector('select[name="purchasePriceVatRate"]')?.selectedOptions[0], vat),
+      };
+      const currencyCode = priceForm.querySelector('select[name="currencyId"]')?.selectedOptions[0]?.textContent.trim();
+      const currency = /^[A-Z]{3}$/.test(currencyCode ?? '') ? currencyCode : COUNTRIES[activeCountry].currency;
+      const money = new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 2 });
+      const percent = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
+      const saving = regular - action;
+      const discount = displayedDiscountPercent(saving / regular * 100);
+      const calculation = purchase != null && purchase >= 0 ? calculateMargin(action, purchase, taxSettings) : null;
+      values = [
+        saving >= 0 ? `Sleva ${discount} % · ${money.format(saving)}` : 'Akční cena je vyšší než běžná cena',
+        calculation
+          ? `Marže po slevě ${percent.format(calculation.margin)} % · zisk ${money.format(calculation.profitNet)} bez DPH`
+          : 'Marže po slevě není k dispozici bez nákupní ceny',
+      ];
+    }
+
+    const next = values.join(' | ');
+    if (summary.dataset.values === next) return;
+    summary.dataset.values = next;
+    summary.replaceChildren(...values.map((value) => {
+      const item = document.createElement('span');
+      item.textContent = value;
+      return item;
+    }));
+  }
+
+  if (/^\/admin\/produkty-detail\/?$/.test(location.pathname)) {
+    const updateIfPricing = (event) => {
+      if (event.target.closest('#cenik')) updateProductDetail();
+    };
+    document.addEventListener('input', updateIfPricing);
+    document.addEventListener('change', updateIfPricing);
+    let pending = false;
+    new MutationObserver(() => {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        updateProductDetail();
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+    updateProductDetail();
+    return;
   }
 
   const style = document.createElement('style');
